@@ -1,0 +1,61 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libgl1-mesa-dev
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - run: cmake --install build --prefix pkg && cp LICENSE README.md THIRD_PARTY.md pkg/ && tar czf giftool-linux.tar.gz -C pkg .
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: giftool-linux.tar.gz }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with: { version: '6.8.*' }
+      - run: cmake -B build && cmake --build build --config Release
+      - shell: bash
+        run: |
+          mkdir pkg
+          cp build/Release/giftool.exe LICENSE README.md THIRD_PARTY.md pkg/
+          windeployqt --release pkg/giftool.exe
+      - run: Compress-Archive -Path pkg/* -DestinationPath giftool-windows.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: giftool-windows.zip }
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with: { version: '6.8.*' }
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - run: |
+          cp LICENSE THIRD_PARTY.md build/giftool.app/Contents/Resources/ 2>/dev/null || (mkdir -p build/giftool.app/Contents/Resources && cp LICENSE THIRD_PARTY.md build/giftool.app/Contents/Resources/)
+          macdeployqt build/giftool.app
+          codesign --force --deep --sign - build/giftool.app
+          ditto -c -k --keepParent build/giftool.app giftool-macos.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: giftool-macos.zip }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" giftool-* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

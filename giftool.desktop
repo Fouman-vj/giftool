@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=giftool
+Comment=Edit videos and GIFs
+Exec=giftool
+Icon=giftool
+Categories=AudioVideo;Graphics;
